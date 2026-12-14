@@ -7813,7 +7813,21 @@ function hideAllAns(){
   document.querySelectorAll('[id^="abtn-"]').forEach(btn=>btn.textContent='見る');
 }
 
-let missedIndices=[];
+let missedIndices=[], wordAttempt=null;
+function recordWord(i,ok){
+  const run=wordAttempt;
+  if(!run || !currentWords[i] || !window.sendLearningRecord)return;
+  const word=currentWords[i].en+(ok?' (正解)':' (ミス)');
+  window.sendLearningRecord(run.title,word);
+  const total=currentWords.length;
+  const marked=document.querySelectorAll('#wordTable .row-ok, #wordTable .row-miss').length;
+  if(run.busy||!total||marked!==total)return;
+  run.busy=true;
+  window.sendLearningRecord(run.title,'単元完了',{correct:document.querySelectorAll('#wordTable .row-ok').length,total}).then(saved=>{
+    run.busy=!!saved;
+    if(run===wordAttempt)updateScore();
+  });
+}
 function markOk(i){
   const tr=document.getElementById('row-'+i);
   if(!tr)return;
@@ -7821,11 +7835,7 @@ function markOk(i){
   missedIndices=missedIndices.filter(x=>x!==i);
   updateScore();
 
-  // Firebaseへ記録送信
-  if (window.sendLearningRecord && currentWords[i]) {
-    const unitTitle = document.getElementById('unitHeader')?.textContent || '英単語';
-    window.sendLearningRecord(unitTitle, currentWords[i].en + ' (正解)');
-  }
+  recordWord(i,true);
 }
 
 function markMiss(i){
@@ -7835,11 +7845,7 @@ function markMiss(i){
   if(!missedIndices.includes(i)) missedIndices.push(i);
   updateScore();
 
-  // Firebaseへ記録送信
-  if (window.sendLearningRecord && currentWords[i]) {
-    const unitTitle = document.getElementById('unitHeader')?.textContent || '英単語';
-    window.sendLearningRecord(unitTitle, currentWords[i].en + ' (ミス)');
-  }
+  recordWord(i,false);
 }
 
 function updateScore(){
@@ -7847,13 +7853,14 @@ function updateScore(){
   const miss = document.querySelectorAll('tr.row-miss').length;
   const total = currentWords.length;
   const sb = document.getElementById('scoreBadge');
-  if (sb) { sb.textContent = `正解: ${ok} / ミス: ${miss} (全${total}問)`; }
+  if (sb) { sb.textContent = `正解: ${ok} / ミス: ${miss} (全${total}問)`+(wordAttempt?.busy?"　全問判定済み":"　残り"+(total-ok-miss)+"問"); }
 }
 
 function openUnit(g,i){
   stopAll();
   const u=db[g].units[i];
   currentWords=u.words;
+  wordAttempt={title:db[g].label+' '+u.label+'：'+u.title,busy:false};
   filtered=currentWords.map((_,j)=>j);
   missedIndices=[];
   const isGrammar=u.tag==='grammar';
@@ -7981,6 +7988,6 @@ function stopAll(){
 
 showUnitView();
 </script>
-<script type="module" src="./mystudy.js"></script>
+<script type="module" src="./mystudy.js?v=17"></script>
 </body>
 </html>
